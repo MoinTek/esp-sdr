@@ -1,0 +1,45 @@
+name: ESP32 SDR 1 MBaud
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git wget flex bison gperf python3 python3-pip python3-venv cmake ninja-build ccache libffi-dev libssl-dev dfu-util libusb-1.0-0
+
+      - name: Install ESP-IDF
+        run: |
+          git clone https://github.com/espressif/esp-idf.git "$HOME/esp-idf"
+          cd "$HOME/esp-idf"
+          git checkout 25fe69f946311abdaf9ad56591f25fedbc20ac98
+          git submodule update --init --recursive
+          ./install.sh esp32
+
+      - name: Build firmware
+        shell: bash
+        run: |
+          source "$HOME/esp-idf/export.sh"
+          sed -i 's/CONFIG_ESP_SDR_UART_BAUD=2000000/CONFIG_ESP_SDR_UART_BAUD=1000000/' sdkconfig.defaults.esp32
+          idf.py -B build-esp32 \
+            -DIDF_TARGET=esp32 \
+            -DSDKCONFIG=build-esp32/sdkconfig \
+            -DSDKCONFIG_DEFAULTS=sdkconfig.defaults.esp32 build
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESP32-SDR-1000000
+          if-no-files-found: error
+          path: |
+            build-esp32/bootloader/bootloader.bin
+            build-esp32/partition_table/partition-table.bin
+            build-esp32/esp_sdr.bin
